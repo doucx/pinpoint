@@ -1,0 +1,54 @@
+:host {
+  all: initial;
+}
+
+.box {
+  position: fixed;
+  display: none;
+  box-sizing: border-box;
+  border: 2px solid var(--pp-accent);
+  border-radius: 3px;
+  background: var(--pp-accent-bg);
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 70%), 0 0 0 4px rgb(108 92 231 / 15%);
+}
+
+.label {
+  position: fixed;
+  display: none;
+  max-width: 300px;
+  overflow: hidden;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--pp-accent);
+  color: #fff;
+  font: 12px / 1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+}
+
+.toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  max-width: 80vw;
+  overflow: hidden;
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: #222;
+  color: #fff;
+  font: 13px / 1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 180ms;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 25%);
+}
+
+.toast.show {
+  opacity: 1;
+}
