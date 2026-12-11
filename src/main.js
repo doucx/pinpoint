@@ -8,7 +8,15 @@
 import { CFG, STATE_MODES, createState } from './config.js';
 import { collectFacts } from './facts.js';
 import { buildOutput } from './format.js';
-import { CLICK_ACTION, clickActionLabel, readClickAction, writeClickAction } from './settings.js';
+import {
+  CLICK_ACTION,
+  clickActionLabel,
+  includeFenceLabel,
+  readClickAction,
+  readIncludeFence,
+  writeClickAction,
+  writeIncludeFence,
+} from './settings.js';
 import { createOverlay } from './ui/overlay.js';
 import { createPanel } from './ui/panel.js';
 
@@ -37,32 +45,54 @@ import { createPanel } from './ui/panel.js';
       : null;
 
   let clickAction = readClickAction(gmGetValue);
-  let menuCommandId = null;
+  let includeFence = readIncludeFence(gmGetValue);
+  let clickMenuId = null;
+  let fenceMenuId = null;
   let panel = null;
   let previousCursor = null;
   let hoverRaf = null;
 
-  function refreshMenu() {
-    if (!gmRegisterMenu) return;
+  function unregisterMenus() {
+    if (!gmUnregisterMenu) return;
 
-    if (gmUnregisterMenu && menuCommandId != null) {
-      try {
-        gmUnregisterMenu(menuCommandId);
-      } catch {
-        // 菜单刷新失败时继续尝试注册。
+    for (const id of [clickMenuId, fenceMenuId]) {
+      if (id != null) {
+        try {
+          gmUnregisterMenu(id);
+        } catch {
+          // 菜单刷新失败时继续尝试注册。
+        }
       }
-      menuCommandId = null;
     }
 
-    if (!gmUnregisterMenu && menuCommandId != null) return;
+    clickMenuId = null;
+    fenceMenuId = null;
+  }
+
+  function refreshMenus() {
+    if (!gmRegisterMenu) return;
+
+    if (gmUnregisterMenu) {
+      unregisterMenus();
+    } else if (clickMenuId != null || fenceMenuId != null) {
+      return;
+    }
 
     const nextAction = clickAction === CLICK_ACTION.COPY ? CLICK_ACTION.BUBBLE : CLICK_ACTION.COPY;
-    const label = gmUnregisterMenu
+    const clickLabel = gmUnregisterMenu
       ? `点击后：${clickActionLabel(clickAction)}（切换为${clickActionLabel(nextAction)}）`
       : '切换点击行为（直接复制 / 备注浮层）';
+    const fenceLabel = gmUnregisterMenu
+      ? `输出围栏：${includeFenceLabel(includeFence)}（切换为${includeFenceLabel(!includeFence)}）`
+      : '切换输出围栏（包含 / 纯 JSON）';
 
     try {
-      menuCommandId = gmRegisterMenu(label, toggleClickAction);
+      clickMenuId = gmRegisterMenu(clickLabel, toggleClickAction);
+    } catch {
+      // 某些管理器不允许注册菜单命令。
+    }
+    try {
+      fenceMenuId = gmRegisterMenu(fenceLabel, toggleFence);
     } catch {
       // 某些管理器不允许注册菜单命令。
     }
@@ -71,9 +101,16 @@ import { createPanel } from './ui/panel.js';
   function toggleClickAction() {
     clickAction = clickAction === CLICK_ACTION.COPY ? CLICK_ACTION.BUBBLE : CLICK_ACTION.COPY;
     writeClickAction(gmSetValue, clickAction);
-    refreshMenu();
+    refreshMenus();
     exit();
     overlay.showToast(`点击后：${clickActionLabel(clickAction)}`);
+  }
+
+  function toggleFence() {
+    includeFence = !includeFence;
+    writeIncludeFence(gmSetValue, includeFence);
+    refreshMenus();
+    overlay.showToast(`输出围栏：${includeFenceLabel(includeFence)}`);
   }
 
   function setPickingCursor() {
@@ -136,7 +173,7 @@ import { createPanel } from './ui/panel.js';
   async function copyCurrent() {
     if (!state.info) return;
 
-    const text = buildOutput(state.info, { note: state.note });
+    const text = buildOutput(state.info, { note: state.note, includeFence });
     if (!text) return;
 
     await copyText(text);
@@ -267,7 +304,7 @@ import { createPanel } from './ui/panel.js';
     },
   });
 
-  refreshMenu();
+  refreshMenus();
 
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('mousemove', onMouseMove, true);

@@ -73,6 +73,15 @@ describe('单行 JSON 输出', () => {
     expect(parse(buildOutput(facts)).note).toBeUndefined();
   });
 
+  it('关闭围栏时直接输出单行 JSON', () => {
+    const facts = pick('<button aria-label="发送">发送</button>');
+    const output = buildOutput(facts, { includeFence: false, note: '改大一点' });
+
+    expect(output.split('\n')).toHaveLength(1);
+    expect(output.startsWith('{')).toBe(true);
+    expect(JSON.parse(output).note).toBe('改大一点');
+  });
+
   it('内容包含反引号时自动加长围栏', () => {
     const facts = pick('<button aria-label="发送">发送</button>');
     const output = buildOutput(facts, { note: '这里有四个反引号 ````' });

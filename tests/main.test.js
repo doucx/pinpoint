@@ -4,9 +4,13 @@ const TARGET_LABEL = '开启新对话';
 const settingStore = new Map();
 const writeText = vi.fn().mockResolvedValue(undefined);
 
-let menuCommand = null;
+let menuCommands = [];
 let menuId = 0;
 let target = null;
+
+function findMenu(text) {
+  return menuCommands.find((command) => command.label.includes(text));
+}
 
 function parseOutput(text) {
   const lines = text.split('\n');
@@ -42,10 +46,13 @@ beforeAll(async () => {
   };
   globalThis.GM_registerMenuCommand = (label, callback) => {
     menuId += 1;
-    menuCommand = { id: menuId, label, callback };
-    return menuCommand.id;
+    const command = { id: menuId, label, callback };
+    menuCommands.push(command);
+    return command.id;
   };
-  globalThis.GM_unregisterMenuCommand = vi.fn();
+  globalThis.GM_unregisterMenuCommand = vi.fn((id) => {
+    menuCommands = menuCommands.filter((command) => command.id !== id);
+  });
 
   await import('../src/main.js');
 });
@@ -88,7 +95,8 @@ function clickTarget() {
 
 describe('备注气泡模式', () => {
   it('点击后在鼠标附近打开备注气泡，复制 JSON 并退出', async () => {
-    expect(menuCommand?.label).toContain('显示备注浮层');
+    expect(findMenu('点击后')?.label).toContain('显示备注浮层');
+    expect(findMenu('输出围栏')?.label).toContain('包含');
 
     target = document.querySelector(`[aria-label="${TARGET_LABEL}"]`);
     pressHotkey();
@@ -137,10 +145,10 @@ describe('备注气泡模式', () => {
 
 describe('直接复制模式', () => {
   it('通过 Tampermonkey 菜单切换后，点击直接复制且不打开气泡', async () => {
-    menuCommand.callback();
+    findMenu('点击后').callback();
 
     expect(settingStore.get('pinpoint.clickAction')).toBe('copy');
-    expect(menuCommand.label).toContain('直接复制');
+    expect(findMenu('点击后').label).toContain('直接复制');
 
     target = document.querySelector(`[aria-label="${TARGET_LABEL}"]`);
     pressHotkey();
@@ -155,8 +163,35 @@ describe('直接复制模式', () => {
     expect(payload.note).toBeUndefined();
     expect(document.documentElement.style.cursor).toBe('');
 
-    menuCommand.callback();
+    findMenu('点击后').callback();
     expect(settingStore.get('pinpoint.clickAction')).toBe('bubble');
-    expect(menuCommand.label).toContain('显示备注浮层');
+    expect(findMenu('点击后').label).toContain('显示备注浮层');
+  });
+});
+
+describe('围栏设置', () => {
+  it('关闭围栏后复制纯 JSON，再次切换恢复围栏', async () => {
+    findMenu('输出围栏').callback();
+
+    expect(settingStore.get('pinpoint.includeFence')).toBe(false);
+    expect(findMenu('输出围栏').label).toContain('不包含');
+
+    target = document.querySelector(`[aria-label="${TARGET_LABEL}"]`);
+    pressHotkey();
+    clickTarget();
+
+    const panel = document.getElementById('__pinpoint_panel__');
+    expect(panel.style.display).toBe('block');
+    panel.shadowRoot.querySelector('[data-act="copy"]').click();
+
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const raw = writeText.mock.calls[0][0];
+    expect(raw.split('\n')).toHaveLength(1);
+    expect(raw.startsWith('{')).toBe(true);
+    expect(JSON.parse(raw).schema).toBe('pinpoint.facts.v1');
+
+    findMenu('输出围栏').callback();
+    expect(settingStore.get('pinpoint.includeFence')).toBe(true);
+    expect(findMenu('输出围栏').label).toContain('包含');
   });
 });

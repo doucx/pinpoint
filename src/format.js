@@ -17,6 +17,8 @@ export function buildOutput(facts, options = {}) {
   if (options.note) payload.note = options.note;
 
   const json = JSON.stringify(payload);
+  if (options.includeFence === false) return json;
+
   const fence = fenceFor(json);
   return `${fence}json\n${json}\n${fence}`;
 }

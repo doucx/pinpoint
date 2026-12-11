@@ -3,6 +3,7 @@
  */
 
 export const CLICK_ACTION_KEY = 'pinpoint.clickAction';
+export const INCLUDE_FENCE_KEY = 'pinpoint.includeFence';
 
 export const CLICK_ACTION = Object.freeze({
   BUBBLE: 'bubble',
@@ -31,4 +32,28 @@ export function writeClickAction(setValue, action) {
 
 export function clickActionLabel(action) {
   return action === CLICK_ACTION.COPY ? '直接复制' : '显示备注浮层';
+}
+
+export function normalizeIncludeFence(value) {
+  return value !== false;
+}
+
+export function readIncludeFence(getValue) {
+  try {
+    return normalizeIncludeFence(getValue?.(INCLUDE_FENCE_KEY, true));
+  } catch {
+    return true;
+  }
+}
+
+export function writeIncludeFence(setValue, includeFence) {
+  try {
+    setValue?.(INCLUDE_FENCE_KEY, Boolean(includeFence));
+  } catch {
+    // 设置持久化失败时保留本次会话内的选择。
+  }
+}
+
+export function includeFenceLabel(includeFence) {
+  return includeFence ? '包含' : '不包含';
 }

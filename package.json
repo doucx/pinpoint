@@ -1,7 +1,7 @@
 {
   "name": "pinpoint",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "按 Ctrl+Shift+Alt+C 选择页面控件，生成可直接粘贴给 AI 的单行 JSON 事实包。",
   "license": "MIT",
