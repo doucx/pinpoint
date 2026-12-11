@@ -2,6 +2,27 @@
 
 本项目的重要变更记录在此文件中。
 
+## [0.2.0] - 2026-12-11
+
+### Changed
+
+- 所有锚点统一输出 `pinpoint.facts.v1` 事实包，不再按强/中/弱裁剪字段。
+- “给 AI”格式改为简短摘要 + 完整 JSON 事实包；JSON 格式直接输出事实包。
+- 面板“更多信息”改为展示候选定位器、标识符、地标与事实边界。
+
+### Added
+
+- `capture`、`target`、`parent`、`ancestors`、`siblings`、`landmarks`、`heading`、`nearestText`、`locatorCandidates`、`identifiers`、`limits` 等事实字段。
+- 多条候选定位器及其当前文档命中数。
+- 可回代码搜索的标识符提取（id、testId、label、placeholder、name、文本、href、title、alt）。
+- 可访问名称来源与近似标记。
+- 固定上限与显式截断标记。
+
+### Removed
+
+- AI 输出中的启发式控件类型（`roleGuess`）与定位强度标签。
+- 仅弱锚点才生成的 fallback 文本块。
+
 ## [0.1.2] - 2026-12-11
 
 ### Added

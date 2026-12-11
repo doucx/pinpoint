@@ -1,15 +1,16 @@
 # Pinpoint · AI 控件指认器
 
-一个 Tampermonkey 用户脚本：按 `Ctrl+Shift+Alt+C` 在网页上点选任意控件，生成一段可以直接粘贴给 AI 的控件描述。它解决的是“我说的是这个按钮，但 AI 不知道是哪个”的指代问题。
+一个 Tampermonkey 用户脚本：按 `Ctrl+Shift+Alt+C` 在网页上点选任意控件，生成一段可以直接粘贴给 AI 的控件描述与事实包。它解决的是“我说的是这个按钮，但 AI 不知道是哪个”的指代问题。
 
 ## 特性
 
 - **点选即描述**：高亮跟随鼠标，点击锁定；可递归进入开放的 Shadow DOM。
 - **稳定锚点优先**：`data-*`、稳定 `id`、`aria-label`、`name` 优先，`nth-of-type` 路径只做最后兜底。
-- **弱锚点降级**：三层都落空时，输出标题区、地标链、附近文本、视口百分比与尺寸，以及父容器的尺寸、`position` 与 `fixed` 状态。
-- **语义补全**：没有声明 `role` 的图标 `div` / `span`，会依据 `aria-label` 与可点击线索推断为“图标按钮”。
-- **定位强度与唯一性**：面板显示强/中/弱徽标；稳定选择器命中多个时提示“不唯一，谨慎使用”。
-- **三种输出**：给 AI、极简、JSON；可以附加一句自定义备注。
+- **统一事实包**：强、中、弱锚点都输出同一套 `pinpoint.facts.v1` schema，不按强度裁剪字段。
+- **候选定位器**：同时给出多条选择器及当前文档命中数，让 AI 自己判断哪条更稳。
+- **代码搜索标识符**：提取 `id`、`data-testid`、`aria-label`、`placeholder`、`name`、文本、`href`、`title`、`alt`，方便回到源码 grep。
+- **布局与边界事实**：父容器尺寸、`position`、`fixed`、视口偏移、地标、标题区、截断标记与不可采集声明。
+- **三种输出**：给 AI（摘要 + 事实包）、极简、JSON。
 - **全本地**：不发起网络请求，不写入页面存储；除复制动作外不修改页面内容。
 
 ## 安装
@@ -40,49 +41,63 @@ pnpm build
 
 ## 输出示例
 
-给 AI：
+给 AI：前面是简短人读摘要，后面是完整的 JSON 事实包。
 
-```text
+`````text
 请把下面这个控件当作我所说的“这个控件”：
 
 - 页面：AI 控件指认器 UX 设计 - DeepSeek
-- 元素：div（未声明 role 的 div，通过 aria-label 表达图标按钮语义，疑似可点击）
+- 元素：div
 - 可访问名称：开启新对话
-- 定位：div[aria-label="开启新对话"]
-```
+- 定位：aside[aria-label="侧栏"] 内的 div[aria-label="开启新对话"]
+
+- 事实（pinpoint.facts.v1）：
+
+````json
+{
+  "schema": "pinpoint.facts.v1",
+  "capture": { "url": "https://example.com/chat", "title": "AI 控件指认器 UX 设计 - DeepSeek", "viewport": { "w": 1440, "h": 900 }, "scroll": { "x": 0, "y": 0 }, "devicePixelRatio": 2 },
+  "locator": "aside[aria-label=\"侧栏\"] 内的 div[aria-label=\"开启新对话\"]",
+  "target": {
+    "tag": "div",
+    "role": { "value": "", "source": "none" },
+    "name": { "value": "开启新对话", "source": "aria-label", "approximate": false },
+    "text": "开启新对话",
+    "rect": { "x": 1406, "y": 300, "w": 34, "h": 292, "right": 1440, "bottom": 592 },
+    "attributes": { "aria-label": "开启新对话", "tabindex": "0" },
+    "states": { "disabled": false, "checked": null, "selected": null, "ariaExpanded": null },
+    "style": { "display": "block", "position": "static", "cursor": "pointer", "overflowY": "visible" },
+    "children": [{ "tag": "svg" }],
+    "childCount": 1
+  },
+  "parent": { "tag": "div", "width": 34, "height": 292, "position": "fixed", "fixed": true, "left": 1406, "top": 300, "right": 0, "bottom": 308 },
+  "ancestors": [{ "tag": "aside", "label": "侧栏", "width": 34, "height": 292, "position": "fixed" }],
+  "locatorCandidates": [
+    { "selector": "div[aria-label=\"开启新对话\"]", "kind": "aria-label", "stable": true, "matches": 1 },
+    { "selector": "aside[aria-label=\"侧栏\"] div[aria-label=\"开启新对话\"]", "kind": "scoped", "stable": true, "matches": 1 },
+    { "selector": "body > div > aside > div", "kind": "path", "stable": false, "matches": 1 }
+  ],
+  "identifiers": { "labels": ["开启新对话", "侧栏"], "texts": ["开启新对话"] },
+  "limits": { "shadow": "open-only", "iframes": "excluded", "eventListeners": "unavailable", "accessibilityTree": "approximate", "pseudoElements": "not-captured", "hitTest": "available", "ancestorsTruncated": false, "childrenTruncated": false, "textTruncated": false }
+}
+````
+`````
+
+> 示例做了字段删减；真实输出会包含全部 schema 字段。字段含义和截断标记见“事实包”一节。
 
 极简：
 
 ```text
-我说的是“开启新对话”图标按钮（div[aria-label="开启新对话"]）。
+我说的是侧栏里的“开启新对话”div（aside[aria-label="侧栏"] 内的 div[aria-label="开启新对话"]）。
 ```
 
-弱锚点（没有任何稳定锚点，也没有可访问名称、`role` 或语义祖先）：
-
-```text
-- 定位：main > div:nth-of-type(2) > div > div > span（弱锚点，路径依赖页面结构）
-- 所在标题区：AI 控件指认器 UX 设计
-- 所在区域：主区域 › 侧栏“对话历史”
-- 附近文本：开启新对话
-- 位置：视口约 (18%, 6%)，尺寸 32×32px
-- 父级容器：div，尺寸 34×292px，position: fixed，是否 fixed：是
-- 父级视口：left 990px / top 200px / 距右 0px / 距底 276px
-- 注意：该控件无稳定语义锚点，建议在备注里补充它长什么样 / 在哪个位置
-```
-
-JSON：
+JSON 格式直接输出事实包，并在有备注时附加 `note`：
 
 ```json
 {
-  "page": {
-    "title": "AI 控件指认器 UX 设计 - DeepSeek",
-    "url": "https://example.com/chat"
-  },
-  "element": {
-    "tag": "div",
-    "name": "开启新对话",
-    "locator": "div[aria-label=\"开启新对话\"]"
-  },
+  "schema": "pinpoint.facts.v1",
+  "capture": { "url": "https://example.com/chat", "title": "AI 控件指认器 UX 设计 - DeepSeek" },
+  "target": { "tag": "div", "name": { "value": "开启新对话", "source": "aria-label", "approximate": false } },
   "note": "把悬停颜色改成品牌色"
 }
 ```
@@ -100,26 +115,42 @@ JSON：
 7. 语义祖先前缀 + 相对路径
 8. 从元素到 `BODY` 的 `nth-of-type` 路径
 
-自身选择器稳定时直接使用自身；祖先只是可选前缀（`祖先选择器 内的 自身选择器`）。只有自身与祖先都没有锚点时，才退回 DOM 路径。这样 `aria-label`、`data-testid` 这类强锚点不会被页面层级变化轻易破坏。
+自身选择器稳定时直接使用自身；祖先只是可选前缀（`祖先选择器 内的 自身选择器`）。只有自身与祖先都没有锚点时，才退回 DOM 路径。
 
-“更多信息”里的匹配数量来自对自身选择器的 `querySelectorAll`。大于 1 时说明锚点不足以唯一定位，需要换一个更强的锚点，或在备注里补充“侧栏最上面那个”之类的空间信息。弱锚点的选择器只是纯标签，命中数没有定位意义，因此不展示“唯一”。
+事实包里的 `locatorCandidates` 会同时保留多条候选（属性、id、aria-label、name、自身、祖先前缀、路径），每条都附当前文档的 `matches`。脚本不再替模型选“唯一正确”的那条。
 
-### 定位强度
+## 事实包
 
-- **强**：自身选择器含稳定锚点（`data-*`、稳定 `id`、`aria-label`、`name` 等）。
-- **中**：自身不稳定，但有稳定的语义祖先，或元素本身带 `role` / 可访问名称。
-- **弱**：以上都不满足。除了路径，还会采集：
-  - 最近的 `h1`–`h6` / `role="heading"` 标题区；
-  - 从内到外的地标链（`main`、`nav`、`aside`、`section`、`dialog` 等及其显式 `aria-label`）；
-  - 最近一段不超过 120 字的邻近文本；
-  - 控件中心的视口百分比与像素尺寸；
-  - 父容器的尺寸、`position` 计算值、是否 `fixed`，以及父容器到视口四边的距离。
+所有元素都生成同一套字段，固定上限，不按定位强度裁剪：
 
-父容器信息用于补足纯坐标表达不了的布局语义。例如“宽度 34px、`position: fixed`、距右 0px”可以直接让 AI 推断出“固定在右缘的竖条”，而不是让它去猜 98% 的横坐标意味着什么。
+| 字段 | 内容 |
+| --- | --- |
+| `schema` | `pinpoint.facts.v1` |
+| `capture` | URL（去掉 query/hash）、标题、视口、滚动、DPR |
+| `locator` | 当前首选定位器（人读形式） |
+| `target` | 标签、role/name 及来源、文本、rect、属性、aria/data、状态、关键样式、直接子节点摘要、命中栈 |
+| `parent` | 父容器尺寸、`position`、`fixed`、到视口四边距离 |
+| `ancestors` | 最多 6 层祖先的标签、role、显式 label、id/testId、文本、尺寸、position |
+| `siblings` | 同级索引、同类索引、前后相邻节点摘要 |
+| `landmarks` / `heading` / `nearestText` | 地标链、最近标题区、最近紧凑文本 |
+| `locatorCandidates` | 最多 6 条候选选择器 + `kind` / `stable` / `matches` |
+| `identifiers` | 可回代码搜索的 id、testId、label、placeholder、name、文本、href、title、alt |
+| `limits` | 不可采集项、截断标记、URL 与 class 的处理策略 |
 
-弱锚点会同时显示红色“定位强度：弱”徽标，并自动聚焦备注框，提示补充控件的外观或位置。
+事实包只记录测到的内容，不输出“这是图标按钮 / tab / 菜单项”之类需要模型判断的结论。控件类型、定位器选择、是否值得改代码，都由下游模型决定。
 
-`roleGuess` 只处理没有 `role` 的 `div` / `span`：有 `aria-label` 或 `aria-labelledby`，并且带 `tabindex`、内联点击处理器或 `cursor: pointer` 时，描述为“疑似可点击的图标按钮”；否则只说明它通过 aria 属性表达交互语义。
+面板仍保留“定位强度：强/中/弱”徽标和弱锚点备注聚焦，作为人读提示；这些标记不写入 `facts`，也不进入给 AI 的事实包。
+
+### 字段来源与近似
+
+- `role.source`：`aria`（显式 `role`）、`implicit`（标签隐式角色）、`none`。
+- `name.source`：`aria-labelledby`、`aria-label`、`label`、`alt`、`value`、`placeholder`、`selected-option`、`title`、`text`、`none`。
+- `name.approximate` 为 `true` 表示名称来自可见文本回退，不是显式标签。
+- `limits` 会说明 iframe、closed shadow、事件监听器、无障碍树、canvas、伪元素等边界；截断字段使用 `*Truncated` / `*Capped` 标记，不会静默丢数据。
+
+### 代码搜索
+
+`identifiers` 和 `locatorCandidates` 是回源码的主要入口。`class` 会保留但标记 `classNames: "may-be-generated"`；`href` 会去掉 query/hash，避免把 token 带进输出。输入框的 `value` 不采集。
 
 ## 开发
 
@@ -134,8 +165,9 @@ pnpm build      # 生产构建
 模块边界：
 
 - `config`：配置与状态工厂，不持有 DOM。
-- `accessibility`：可访问名称与隐式角色。
-- `locator`：选择器、定位器、语义祖先与元素描述。
+- `accessibility`：可访问名称、名称来源与隐式角色。
+- `locator`：选择器、候选定位器、语义祖先与布局测量。
+- `facts`：统一事实包与元素摘要。
 - `format`：三种输出格式的纯函数。
 - `ui`：Shadow DOM 的 overlay 与结果面板，只负责渲染和事件转发。
 - `main`：顶层 frame 守卫、状态机、事件绑定与复制。
@@ -144,13 +176,17 @@ pnpm build      # 生产构建
 
 - 只在顶层 frame 安装；跨域或同域 iframe 内的控件不会被选中。
 - 只进入开放的 Shadow DOM；`closed` 模式无法遍历。
-- `canvas`、视频画面等没有对应 DOM 子节点的内容无法描述。
+- 浏览器无障碍树、真实事件监听器、canvas/视频像素无法采集；可访问名称是近似计算。
+- 伪元素、closed shadow、iframe 等未采集项会在 `limits` 中声明。
+- 事实包有固定上限：祖先 6 层、直接子节点 10 个、候选定位器 6 条、标识符每类 8 个、文本 120 字；超出时标记截断。
 - 复制依赖 Clipboard API；权限被拒时退回 `execCommand('copy')`，两者都失败时静默关闭面板。
 - 严格 CSP 页面可能拦截 Shadow DOM 内的内联样式，此时功能仍可用但高亮/面板样式可能不完整。
 
 ## 隐私
 
 脚本在页面本地运行，只读取当前 DOM 并写入系统剪贴板。没有网络请求、远程配置或遥测。
+
+事实包会包含页面文本、属性和布局信息；URL 的 query/hash 与输入框 `value` 会被排除，但粘贴前仍应确认内容适合发送给目标模型。`class` 与 `data-*` 可能包含业务或环境信息。
 
 ## License
 

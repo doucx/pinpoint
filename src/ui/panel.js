@@ -102,12 +102,24 @@ export function createPanel(callbacks = {}) {
   }
 
   function renderDetail(info) {
+    const facts = info.facts;
+    const target = facts?.target;
+    const roleSource = target?.role?.source;
+    const nameSource = target?.name?.source;
+
     const lines = [
       `页面：${info.pageTitle}`,
       `标签：${info.tag}`,
-      info.role ? `角色：${info.role}` : '',
-      info.roleGuess ? `语义：${info.roleGuess}` : '',
-      info.name ? `名称：${info.name}` : '',
+      info.role
+        ? `角色：${info.role}${roleSource && roleSource !== 'none' ? `（${roleSource}）` : ''}`
+        : '',
+      info.name
+        ? `名称：${info.name}${
+            nameSource && nameSource !== 'none'
+              ? `（${nameSource}${target.name.approximate ? '，近似' : ''}）`
+              : ''
+          }`
+        : '',
       info.text ? `文本：${info.text}` : '',
       info.locator ? `定位：${info.locator}` : '',
     ];
@@ -118,30 +130,50 @@ export function createPanel(callbacks = {}) {
       lines.push(`定位强度：${label}${suffix}`);
     }
 
-    // 纯标签选择器的命中数没有定位意义，弱锚点下不展示“唯一”以免误导。
-    if (info.matchCount > 0 && info.anchorStrength !== ANCHOR_STRENGTH.WEAK) {
-      const suffix = info.matchCount > 1 ? '（不唯一，谨慎使用）' : '（唯一）';
-      lines.push(`匹配：${info.matchCount} 个${suffix}`);
-    }
+    if (facts) {
+      if (facts.heading) lines.push(`标题区：${facts.heading}`);
+      if (facts.landmarks?.length) lines.push(`地标：${facts.landmarks.join(' › ')}`);
+      if (facts.nearestText) lines.push(`附近文本：${facts.nearestText}`);
 
-    if (info.fallback) {
-      if (info.fallback.heading) lines.push(`标题区：${info.fallback.heading}`);
-      if (info.fallback.landmarks?.length) {
-        lines.push(`地标：${info.fallback.landmarks.join(' › ')}`);
+      if (target?.rect) {
+        const viewport = facts.capture?.viewport || { w: 0, h: 0 };
+        const x = viewport.w
+          ? Math.round(((target.rect.x + target.rect.w / 2) / viewport.w) * 100)
+          : 0;
+        const y = viewport.h
+          ? Math.round(((target.rect.y + target.rect.h / 2) / viewport.h) * 100)
+          : 0;
+        lines.push(`视口：约 (${x}%, ${y}%)，尺寸 ${target.rect.w}×${target.rect.h}px`);
       }
-      if (info.fallback.nearestText) lines.push(`附近文本：${info.fallback.nearestText}`);
-      if (info.fallback.pos) {
-        const { x, y, w, h } = info.fallback.pos;
-        lines.push(`视口：约 (${x}%, ${y}%)，尺寸 ${w}×${h}px`);
-      }
-      if (info.fallback.parent) {
-        const parent = info.fallback.parent;
+
+      if (facts.parent) {
+        const parent = facts.parent;
         lines.push(
           `父级：${parent.tag}，${parent.width}×${parent.height}px，position: ${parent.position}，fixed=${parent.fixed ? '是' : '否'}`,
         );
         lines.push(
           `父级视口：left ${parent.left}px / top ${parent.top}px / 距右 ${parent.right}px / 距底 ${parent.bottom}px`,
         );
+      }
+
+      if (facts.locatorCandidates?.length) {
+        lines.push('候选定位器：');
+        for (const candidate of facts.locatorCandidates) {
+          lines.push(`  ${candidate.selector}（命中 ${candidate.matches}）`);
+        }
+      }
+
+      if (facts.identifiers) {
+        const identifiers = Array.from(new Set(Object.values(facts.identifiers).flat()));
+        if (identifiers.length) lines.push(`标识符：${identifiers.slice(0, 6).join(' / ')}`);
+      }
+
+      if (facts.limits) {
+        const unavailable = [];
+        if (facts.limits.shadow === 'open-only') unavailable.push('closed shadow');
+        if (facts.limits.iframes === 'excluded') unavailable.push('iframe');
+        if (facts.limits.eventListeners === 'unavailable') unavailable.push('事件监听器');
+        if (unavailable.length) lines.push(`未采集：${unavailable.join('、')}`);
       }
     }
 

@@ -1,24 +1,33 @@
 /**
- * 定位器与元素描述。
+ * 选择器、语义祖先与布局测量。
  *
  * 核心不变式：稳定锚点（data-*、稳定 id、aria-label、name）优先；
  * 语义祖先只作为可选前缀；只有自身和祖先都没有锚点时才退回 nth-of-type 路径。
- * 这条顺序保证 aria-label 不会被脆弱的 DOM 路径覆盖。
+ * 这里只生产事实，不输出“控件类型”之类需要模型判断的结论。
  */
 
-import { accessibleName, implicitRole, visibleText } from './accessibility.js';
-import { ANCHOR_STRENGTH, CFG } from './config.js';
+import { visibleText } from './accessibility.js';
+import { CFG } from './config.js';
 import {
   attrEscape,
   cssEscape,
   isStableId,
   isStableSelector,
   normalizeSpace,
+  roleLabel,
   tagLabel,
   truncate,
 } from './utils.js';
 
-const ANCHOR_ATTRIBUTES = ['data-testid', 'data-test', 'data-qa', 'data-cy', 'data-automation-id'];
+export const ANCHOR_ATTRIBUTES = [
+  'data-testid',
+  'data-test',
+  'data-qa',
+  'data-cy',
+  'data-automation-id',
+];
+export const MAX_LOCATOR_CANDIDATES = 6;
+
 const GENERIC_TAGS = new Set(['div', 'span']);
 const SEMANTIC_TAGS = new Set([
   'form',
@@ -43,17 +52,6 @@ const SEMANTIC_ROLES = new Set([
   'form',
   'search',
 ]);
-const ROLE_LABELS = {
-  navigation: '导航',
-  main: '主区域',
-  complementary: '侧栏',
-  banner: '页头',
-  contentinfo: '页脚',
-  region: '区块',
-  dialog: '对话框',
-  form: '表单',
-  search: '搜索区',
-};
 
 /**
  * 自身锚点选择器。优先级：测试属性 → 稳定 id → aria-label → name → placeholder/alt → type/role。
@@ -175,7 +173,7 @@ export function isSemanticContainer(el) {
   return el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby');
 }
 
-function parentElementOrHost(el) {
+export function parentElementOrHost(el) {
   if (el.parentElement) return el.parentElement;
   const root = typeof el.getRootNode === 'function' ? el.getRootNode() : null;
   return root?.host ? root.host : null;
@@ -220,8 +218,8 @@ export function explicitLabel(el) {
 function containerBase(el) {
   const tag = el.tagName.toLowerCase();
   const role = el.getAttribute('role');
-  const roleText = role ? ROLE_LABELS[role] : '';
-  return GENERIC_TAGS.has(tag) && roleText ? roleText : tagLabel(tag);
+  const roleText = role ? roleLabel(role) : '';
+  return GENERIC_TAGS.has(tag) && roleText && roleText !== role ? roleText : tagLabel(tag);
 }
 
 export function describeContainer(el) {
@@ -294,7 +292,7 @@ export function landmarkChain(el) {
 }
 
 /**
- * 视口百分比与像素尺寸，用于没有锚点时的人话定位。
+ * 视口百分比与像素尺寸。
  */
 export function viewportPosition(el) {
   const view = el.ownerDocument?.defaultView || window;
@@ -311,8 +309,7 @@ export function viewportPosition(el) {
 }
 
 /**
- * 父容器的尺寸、计算定位与视口偏移。弱锚点时让 AI 能推断
- * “固定在右缘的竖条”这类仅凭坐标看不出的布局。
+ * 父容器的尺寸、计算定位与视口偏移。
  */
 export function parentContext(el) {
   const parent = parentElementOrHost(el);
@@ -338,42 +335,6 @@ export function parentContext(el) {
   };
 }
 
-function buildFallback(el) {
-  return {
-    nearestText: nearestReadableText(el),
-    heading: nearestHeading(el),
-    landmarks: landmarkChain(el),
-    pos: viewportPosition(el),
-    parent: parentContext(el),
-  };
-}
-
-/**
- * div/span 没有声明 role 时，依据 aria-label 与可交互线索补一条语义提示，
- * 避免 AI 把它当成纯布局容器。
- */
-export function roleGuess(el) {
-  const tag = el.tagName.toLowerCase();
-  if (!GENERIC_TAGS.has(tag)) return '';
-  if (el.hasAttribute('role')) return '';
-
-  const hasName = el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby');
-  if (!hasName) return '';
-
-  const view = el.ownerDocument?.defaultView;
-  const cursor = view ? view.getComputedStyle(el).cursor : '';
-  const clickable =
-    el.hasAttribute('tabindex') ||
-    el.onclick !== null ||
-    cursor === 'pointer' ||
-    cursor === 'grab' ||
-    cursor === 'grabbing';
-
-  return clickable
-    ? `未声明 role 的 ${tag}，通过 aria-label 表达图标按钮语义，疑似可点击`
-    : `未声明 role 的 ${tag}，通过 aria-label 表达可交互语义`;
-}
-
 export function countMatches(selector, doc = document) {
   if (!selector || !doc) return 0;
   try {
@@ -384,55 +345,55 @@ export function countMatches(selector, doc = document) {
 }
 
 /**
- * 汇总面板与输出需要的全部元素信息。
+ * 候选定位器。返回 CSS 选择器 + 当前文档命中数，让模型自己判断哪个更稳，
+ * 而不是由脚本替它选一个“最佳”。
  */
-export function describe(el) {
-  const doc = el.ownerDocument;
+export function locatorCandidates(el, ancestor, doc = el.ownerDocument) {
+  const candidates = [];
+  const seen = new Set();
+
+  const add = (selector, kind, stable) => {
+    if (!selector || seen.has(selector)) return;
+    seen.add(selector);
+    candidates.push({ selector, kind, stable, matches: countMatches(selector, doc) });
+  };
+
   const tag = el.tagName.toLowerCase();
-  const role = el.getAttribute('role') || implicitRole(el);
-  const name = accessibleName(el);
-  const text = visibleText(el);
-  const pageTitle = doc.title || (doc.location ? doc.location.hostname : '');
 
-  const ancestor = findSemanticAncestor(el);
-  const selfSel = shortSelector(el);
-  const locator = buildLocator(el, ancestor);
-  const matchCount = countMatches(selfSel, doc);
-
-  const ancestorSelector = ancestor ? shortSelector(ancestor) : '';
-  const selfStable = isStableSelector(selfSel);
-  const ancestorStable = Boolean(ancestor) && isStableSelector(ancestorSelector);
-  const hasName = Boolean(name || role);
-
-  let anchorStrength = ANCHOR_STRENGTH.WEAK;
-  if (selfStable) anchorStrength = ANCHOR_STRENGTH.STRONG;
-  else if (ancestorStable || hasName) anchorStrength = ANCHOR_STRENGTH.MEDIUM;
-
-  const fallback = anchorStrength === ANCHOR_STRENGTH.WEAK ? buildFallback(el) : null;
-
-  const path = [];
-  let current = el;
-  while (current && current.nodeType === 1 && current.tagName !== 'HTML') {
-    path.unshift(current);
-    if (current.tagName === 'BODY') break;
-    current = current.parentElement;
+  for (const attribute of ANCHOR_ATTRIBUTES) {
+    const value = el.getAttribute(attribute);
+    if (value) add(`[${attribute}="${attrEscape(value)}"]`, 'attribute', true);
   }
 
-  return {
-    el,
-    tag,
-    role,
-    name,
-    text,
-    pageTitle,
-    ancestor,
-    ancestorDesc: ancestor ? describeContainer(ancestor) : '',
-    selfSel,
-    locator,
-    matchCount,
-    roleGuess: roleGuess(el),
-    anchorStrength,
-    fallback,
-    path,
-  };
+  const id = el.getAttribute('id');
+  if (id && isStableId(id)) add(`#${cssEscape(id)}`, 'id', true);
+
+  const ariaLabel = el.getAttribute('aria-label');
+  if (ariaLabel) add(`${tag}[aria-label="${attrEscape(ariaLabel)}"]`, 'aria-label', true);
+
+  const name = el.getAttribute('name');
+  if (name) add(`${tag}[name="${attrEscape(name)}"]`, 'name', true);
+
+  const selfSelector = shortSelector(el);
+  if (isStableSelector(selfSelector)) add(selfSelector, 'self', true);
+
+  const ancestorSelector = ancestor ? shortSelector(ancestor) : '';
+  if (ancestorSelector && isStableSelector(ancestorSelector)) {
+    if (selfSelector) {
+      add(`${ancestorSelector} ${selfSelector}`, 'scoped', isStableSelector(selfSelector));
+    }
+    const relativePath = pathSelector(el, ancestor);
+    if (relativePath) add(`${ancestorSelector} ${relativePath}`, 'scoped-path', false);
+  }
+
+  add(pathSelector(el), 'path', false);
+
+  if (candidates.length <= MAX_LOCATOR_CANDIDATES) return candidates;
+
+  const capped = candidates.slice(0, MAX_LOCATOR_CANDIDATES);
+  const pathCandidate = candidates.find((candidate) => candidate.kind === 'path');
+  if (pathCandidate && !capped.includes(pathCandidate)) {
+    capped[capped.length - 1] = pathCandidate;
+  }
+  return capped;
 }

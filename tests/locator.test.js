@@ -3,11 +3,10 @@ import {
   buildLocator,
   countMatches,
   describeContainer,
-  describe as describeElement,
   explicitLabel,
   findSemanticAncestor,
+  locatorCandidates,
   pathSelector,
-  roleGuess,
   shortSelector,
 } from '../src/locator.js';
 import { isStableId, isStableSelector } from '../src/utils.js';
@@ -134,130 +133,6 @@ describe('语义祖先与唯一性', () => {
     expect(countMatches('div[aria-label="关闭"]')).toBe(2);
     expect(countMatches('div[')).toBe(-1);
   });
-});
-
-describe('roleGuess', () => {
-  it('可点击的 aria-label div 被推断为图标按钮', () => {
-    mount('<div aria-label="开启新对话" tabindex="0"></div>');
-    const guess = roleGuess(document.querySelector('div'));
-    expect(guess).toContain('图标按钮语义');
-    expect(guess).toContain('疑似可点击');
-  });
-
-  it('不可点击的 aria-label div 只给出交互语义', () => {
-    mount('<div aria-label="设置"></div>');
-    const guess = roleGuess(document.querySelector('div'));
-    expect(guess).toContain('表达可交互语义');
-    expect(guess).not.toContain('疑似可点击');
-  });
-
-  it('已经声明 role 的元素不再猜测', () => {
-    mount('<div role="button" aria-label="关闭"></div>');
-    expect(roleGuess(document.querySelector('div'))).toBe('');
-  });
-});
-
-describe('describe', () => {
-  it('汇总定位、名称、区域、唯一性与页面标题', () => {
-    document.title = 'AI 控件指认器 UX 设计 - DeepSeek';
-    mount(`
-      <aside aria-label="侧栏">
-        <div aria-label="开启新对话" tabindex="0">开启新对话</div>
-      </aside>
-    `);
-
-    const info = describeElement(document.querySelector('[aria-label="开启新对话"]'));
-
-    expect(info.tag).toBe('div');
-    expect(info.name).toBe('开启新对话');
-    expect(info.text).toBe('开启新对话');
-    expect(info.pageTitle).toBe('AI 控件指认器 UX 设计 - DeepSeek');
-    expect(info.ancestorDesc).toBe('侧栏');
-    expect(info.locator).toBe('aside[aria-label="侧栏"] 内的 div[aria-label="开启新对话"]');
-    expect(info.matchCount).toBe(1);
-    expect(info.roleGuess).toContain('疑似可点击');
-    expect(info.anchorStrength).toBe('strong');
-    expect(info.fallback).toBeNull();
-    expect(info.path.map((node) => node.tagName)).toEqual(['BODY', 'ASIDE', 'DIV']);
-  });
-
-  it('多个同锚点元素时 matchCount 大于 1', () => {
-    mount('<div aria-label="关闭"></div><div aria-label="关闭"></div>');
-    const info = describeElement(document.querySelector('div'));
-    expect(info.matchCount).toBe(2);
-  });
-});
-
-describe('锚点强度与弱锚点降级', () => {
-  it('自身有锚点为强，只有 role 时为中，都不生成 fallback', () => {
-    mount('<aside aria-label="侧栏"><button aria-label="发送"></button></aside>');
-    const strong = describeElement(document.querySelector('button'));
-    expect(strong.anchorStrength).toBe('strong');
-    expect(strong.fallback).toBeNull();
-
-    mount('<button></button>');
-    const medium = describeElement(document.querySelector('button'));
-    expect(medium.anchorStrength).toBe('medium');
-    expect(medium.fallback).toBeNull();
-  });
-
-  it('无锚点时采集标题区、地标、附近文本与视口位置', () => {
-    document.title = '测试页';
-    mount(`
-      <main>
-        <h1>页面标题</h1>
-        <div class="weak-zone">
-          <p>附近说明</p>
-          <div><div><span class="weak-target"></span></div></div>
-        </div>
-      </main>
-    `);
-
-    const target = document.querySelector('.weak-target');
-    target.getBoundingClientRect = () => ({
-      left: 100,
-      top: 50,
-      width: 32,
-      height: 32,
-    });
-
-    const parent = target.parentElement;
-    parent.style.position = 'fixed';
-    parent.getBoundingClientRect = () => ({
-      left: 990,
-      top: 200,
-      width: 34,
-      height: 292,
-    });
-
-    const info = describeElement(target);
-    expect(info.anchorStrength).toBe('weak');
-    expect(info.name).toBe('');
-    expect(info.role).toBe('');
-    expect(info.fallback.heading).toBe('页面标题');
-    expect(info.fallback.landmarks).toEqual(['主区域']);
-    expect(info.fallback.nearestText).toBe('附近说明');
-    expect(info.fallback.pos).toEqual({ x: 11, y: 9, w: 32, h: 32 });
-    expect(info.fallback.parent).toEqual({
-      tag: 'div',
-      width: 34,
-      height: 292,
-      position: 'fixed',
-      fixed: true,
-      left: 990,
-      top: 200,
-      right: 0,
-      bottom: 276,
-    });
-  });
-
-  it('父级不是 fixed 时明确标记为 static / 否', () => {
-    mount('<div><span class="weak-target"></span></div>');
-    const info = describeElement(document.querySelector('.weak-target'));
-    expect(info.anchorStrength).toBe('weak');
-    expect(info.fallback.parent.position).toBe('static');
-    expect(info.fallback.parent.fixed).toBe(false);
-  });
 
   it('未命名地标不会把整页正文当成区域标签', () => {
     mount('<main><p>正文</p><section aria-label="设置"></section></main>');
@@ -265,5 +140,46 @@ describe('锚点强度与弱锚点降级', () => {
     expect(explicitLabel(main)).toBe('');
     expect(describeContainer(main)).toBe('主区域');
     expect(describeContainer(document.querySelector('section'))).toBe('区块“设置”');
+  });
+});
+
+describe('locatorCandidates', () => {
+  it('返回自身锚点、祖先作用域与路径候选，并附命中数', () => {
+    mount(`
+      <aside aria-label="侧栏">
+        <div aria-label="开启新对话" tabindex="0"></div>
+      </aside>
+    `);
+    const el = document.querySelector('[aria-label="开启新对话"]');
+    const candidates = locatorCandidates(el, findSemanticAncestor(el));
+
+    expect(candidates).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          selector: 'div[aria-label="开启新对话"]',
+          kind: 'aria-label',
+          matches: 1,
+          stable: true,
+        }),
+        expect.objectContaining({
+          selector: 'aside[aria-label="侧栏"] div[aria-label="开启新对话"]',
+          kind: 'scoped',
+          matches: 1,
+        }),
+        expect.objectContaining({ kind: 'path', stable: false }),
+      ]),
+    );
+  });
+
+  it('测试属性是第一个候选，且路径候选不会被截断掉', () => {
+    mount('<button data-testid="send">发送</button>');
+    const candidates = locatorCandidates(document.querySelector('button'), null);
+
+    expect(candidates[0]).toMatchObject({
+      selector: '[data-testid="send"]',
+      kind: 'attribute',
+      matches: 1,
+    });
+    expect(candidates.some((candidate) => candidate.kind === 'path')).toBe(true);
   });
 });

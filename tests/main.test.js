@@ -79,12 +79,14 @@ describe('主流程（真实安装后的 DOM 行为）', () => {
     expect(panel.style.display).toBe('block');
     const detail = panel.shadowRoot.querySelector('.detail').textContent;
     expect(detail).toContain('定位：aside[aria-label="侧栏"] 内的 div[aria-label="开启新对话"]');
-    expect(detail).toContain('匹配：1 个（唯一）');
+    expect(detail).toContain('候选定位器：');
+    expect(detail).toContain('div[aria-label="开启新对话"]（命中 1）');
 
     panel.shadowRoot.querySelector('[data-act="copy"]').click();
 
     await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0][0]).toContain('请把下面这个控件当作我所说的“这个控件”');
+    expect(writeText.mock.calls[0][0]).toContain('pinpoint.facts.v1');
     await vi.waitFor(() => expect(panel.style.display).toBe('none'));
     expect(document.documentElement.style.cursor).toBe('');
   });

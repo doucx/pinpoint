@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { accessibleName, implicitRole, visibleText } from '../src/accessibility.js';
+import {
+  accessibleName,
+  accessibleNameInfo,
+  implicitRole,
+  visibleText,
+} from '../src/accessibility.js';
 
 beforeEach(() => {
   document.body.innerHTML = '';
@@ -61,11 +66,56 @@ describe('accessibleName', () => {
   });
 });
 
+describe('accessibleNameInfo', () => {
+  it('标注名称来源：aria-label', () => {
+    document.body.innerHTML = '<button aria-label="发送"></button>';
+    expect(accessibleNameInfo(document.querySelector('button'))).toEqual({
+      value: '发送',
+      source: 'aria-label',
+      approximate: false,
+    });
+  });
+
+  it('标注名称来源：label', () => {
+    document.body.innerHTML = '<label for="q">搜索</label><input id="q">';
+    expect(accessibleNameInfo(document.getElementById('q'))).toEqual({
+      value: '搜索',
+      source: 'label',
+      approximate: false,
+    });
+  });
+
+  it('可见文本来源标记为近似', () => {
+    document.body.innerHTML = '<button>保存</button>';
+    expect(accessibleNameInfo(document.querySelector('button'))).toEqual({
+      value: '保存',
+      source: 'text',
+      approximate: true,
+    });
+  });
+
+  it('没有名称时来源为 none', () => {
+    document.body.innerHTML = '<div></div>';
+    expect(accessibleNameInfo(document.querySelector('div'))).toEqual({
+      value: '',
+      source: 'none',
+      approximate: false,
+    });
+  });
+});
+
 describe('visibleText', () => {
   it('按配置长度截断并追加省略号', () => {
     document.body.innerHTML = `<div>${'字'.repeat(100)}</div>`;
     const text = visibleText(document.querySelector('div'));
     expect(text).toHaveLength(80);
+    expect(text.endsWith('…')).toBe(true);
+  });
+
+  it('支持调用方指定更长的上限', () => {
+    document.body.innerHTML = `<div>${'字'.repeat(200)}</div>`;
+    const text = visibleText(document.querySelector('div'), 120);
+    expect(text).toHaveLength(120);
     expect(text.endsWith('…')).toBe(true);
   });
 });

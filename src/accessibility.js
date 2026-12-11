@@ -14,7 +14,7 @@ const BUTTON_INPUT_TYPES = new Set(['button', 'submit', 'reset']);
 /**
  * 元素内部可见文本。只取文本节点，跳过脚本/样式/模板与 aria-hidden 子树。
  */
-export function visibleText(el) {
+export function visibleText(el, maxLength = CFG.maxTextLength) {
   if (!el || el.nodeType !== 1) return '';
   const doc = el.ownerDocument;
   if (!doc) return '';
@@ -38,7 +38,7 @@ export function visibleText(el) {
     node = walker.nextNode();
   }
 
-  return truncate(normalizeSpace(text), CFG.maxTextLength);
+  return truncate(normalizeSpace(text), maxLength);
 }
 
 function labelsText(el) {
@@ -55,37 +55,43 @@ function nativeName(el) {
   const tag = el.tagName;
 
   if (tag === 'IMG') {
-    return normalizeSpace(el.getAttribute('alt') || '');
+    const value = normalizeSpace(el.getAttribute('alt') || '');
+    return value ? { value, source: 'alt' } : null;
   }
 
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') {
     const text = labelsText(el);
-    if (text) return text;
+    if (text) return { value: text, source: 'label' };
   }
 
   if (tag === 'INPUT') {
     const type = (el.getAttribute('type') || 'text').toLowerCase();
     if (BUTTON_INPUT_TYPES.has(type)) {
       const value = normalizeSpace(el.getAttribute('value') || '');
-      if (value) return value;
+      if (value) return { value, source: 'value' };
     }
-    return normalizeSpace(el.getAttribute('placeholder') || '');
+    const placeholder = normalizeSpace(el.getAttribute('placeholder') || '');
+    return placeholder ? { value: placeholder, source: 'placeholder' } : null;
   }
 
   if (tag === 'TEXTAREA') {
-    return normalizeSpace(el.getAttribute('placeholder') || '');
+    const placeholder = normalizeSpace(el.getAttribute('placeholder') || '');
+    return placeholder ? { value: placeholder, source: 'placeholder' } : null;
   }
 
   if (tag === 'SELECT') {
     const option = el.selectedOptions?.[0];
-    return option ? normalizeSpace(option.textContent || '') : '';
+    const value = option ? normalizeSpace(option.textContent || '') : '';
+    return value ? { value, source: 'selected-option' } : null;
   }
 
-  return '';
+  return null;
 }
 
-export function accessibleName(el) {
-  if (!el || el.nodeType !== 1) return '';
+export function accessibleNameInfo(el) {
+  if (!el || el.nodeType !== 1) {
+    return { value: '', source: 'none', approximate: false };
+  }
 
   const labelledBy = el.getAttribute('aria-labelledby');
   if (labelledBy) {
@@ -97,24 +103,49 @@ export function accessibleName(el) {
       })
       .filter(Boolean);
     if (texts.length) {
-      return truncate(normalizeSpace(texts.join(' ')), CFG.maxTextLength);
+      return {
+        value: truncate(normalizeSpace(texts.join(' ')), CFG.maxTextLength),
+        source: 'aria-labelledby',
+        approximate: false,
+      };
     }
   }
 
   const ariaLabel = el.getAttribute('aria-label');
   if (ariaLabel?.trim()) {
-    return truncate(normalizeSpace(ariaLabel), CFG.maxTextLength);
+    return {
+      value: truncate(normalizeSpace(ariaLabel), CFG.maxTextLength),
+      source: 'aria-label',
+      approximate: false,
+    };
   }
 
   const native = nativeName(el);
-  if (native) return truncate(native, CFG.maxTextLength);
+  if (native) {
+    return {
+      value: truncate(native.value, CFG.maxTextLength),
+      source: native.source,
+      approximate: false,
+    };
+  }
 
   const title = el.getAttribute('title');
   if (title?.trim()) {
-    return truncate(normalizeSpace(title), CFG.maxTextLength);
+    return {
+      value: truncate(normalizeSpace(title), CFG.maxTextLength),
+      source: 'title',
+      approximate: false,
+    };
   }
 
-  return visibleText(el);
+  const text = visibleText(el);
+  return text
+    ? { value: text, source: 'text', approximate: true }
+    : { value: '', source: 'none', approximate: false };
+}
+
+export function accessibleName(el) {
+  return accessibleNameInfo(el).value;
 }
 
 export function implicitRole(el) {

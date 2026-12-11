@@ -6,8 +6,8 @@
  */
 
 import { CFG, STATE_MODES, createState } from './config.js';
+import { describe } from './facts.js';
 import { buildOutput } from './format.js';
-import { describe } from './locator.js';
 import { createOverlay } from './ui/overlay.js';
 import { createPanel } from './ui/panel.js';
 

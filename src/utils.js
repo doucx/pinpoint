@@ -23,6 +23,45 @@ const TAG_LABELS = {
 
 export const GENERIC_TAGS = new Set(['div', 'span']);
 
+export const ROLE_LABELS = {
+  button: '按钮',
+  link: '链接',
+  checkbox: '复选框',
+  radio: '单选框',
+  switch: '开关',
+  tab: '标签页',
+  menuitem: '菜单项',
+  searchbox: '搜索框',
+  textbox: '文本框',
+  combobox: '下拉框',
+  listbox: '列表',
+  slider: '滑块',
+  spinbutton: '数字输入框',
+  heading: '标题',
+  img: '图片',
+  presentation: '装饰元素',
+  navigation: '导航',
+  main: '主区域',
+  complementary: '侧栏',
+  banner: '页头',
+  contentinfo: '页脚',
+  region: '区块',
+  dialog: '对话框',
+  form: '表单',
+  search: '搜索区',
+  group: '分组',
+  list: '列表',
+  listitem: '列表项',
+  table: '表格',
+  progressbar: '进度条',
+  status: '状态',
+  alert: '提示',
+};
+
+export function roleLabel(role) {
+  return ROLE_LABELS[role] || role;
+}
+
 export function truncate(value, maxLength) {
   if (!value) return '';
   const text = String(value);
