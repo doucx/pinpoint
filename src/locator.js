@@ -310,12 +310,41 @@ export function viewportPosition(el) {
   };
 }
 
+/**
+ * 父容器的尺寸、计算定位与视口偏移。弱锚点时让 AI 能推断
+ * “固定在右缘的竖条”这类仅凭坐标看不出的布局。
+ */
+export function parentContext(el) {
+  const parent = parentElementOrHost(el);
+  if (!parent) return null;
+
+  const view = el.ownerDocument?.defaultView || window;
+  const rect = parent.getBoundingClientRect();
+  const style = view ? view.getComputedStyle(parent) : null;
+  const position = style?.position || 'static';
+  const viewportWidth = view?.innerWidth || 1;
+  const viewportHeight = view?.innerHeight || 1;
+
+  return {
+    tag: parent.tagName.toLowerCase(),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+    position,
+    fixed: position === 'fixed',
+    left: Math.round(rect.left),
+    top: Math.round(rect.top),
+    right: Math.round(viewportWidth - (rect.left + rect.width)),
+    bottom: Math.round(viewportHeight - (rect.top + rect.height)),
+  };
+}
+
 function buildFallback(el) {
   return {
     nearestText: nearestReadableText(el),
     heading: nearestHeading(el),
     landmarks: landmarkChain(el),
     pos: viewportPosition(el),
+    parent: parentContext(el),
   };
 }
 

@@ -111,6 +111,15 @@ describe('主流程（真实安装后的 DOM 行为）', () => {
       height: 32,
     });
 
+    const parent = target.parentElement;
+    parent.style.position = 'fixed';
+    parent.getBoundingClientRect = () => ({
+      left: 990,
+      top: 200,
+      width: 34,
+      height: 292,
+    });
+
     pressHotkey();
     clickTarget();
 
@@ -127,6 +136,8 @@ describe('主流程（真实安装后的 DOM 行为）', () => {
     expect(detail).toContain('定位强度：弱（路径依赖页面结构）');
     expect(detail).not.toContain('匹配：');
     expect(detail).toContain('附近文本：附近说明');
+    expect(detail).toContain('父级：div，34×292px，position: fixed，fixed=是');
+    expect(detail).toContain('父级视口：left 990px / top 200px / 距右 0px / 距底 276px');
 
     panel.shadowRoot.querySelector('[data-act="close"]').click();
     expect(panel.style.display).toBe('none');

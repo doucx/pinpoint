@@ -221,6 +221,15 @@ describe('锚点强度与弱锚点降级', () => {
       height: 32,
     });
 
+    const parent = target.parentElement;
+    parent.style.position = 'fixed';
+    parent.getBoundingClientRect = () => ({
+      left: 990,
+      top: 200,
+      width: 34,
+      height: 292,
+    });
+
     const info = describeElement(target);
     expect(info.anchorStrength).toBe('weak');
     expect(info.name).toBe('');
@@ -229,6 +238,25 @@ describe('锚点强度与弱锚点降级', () => {
     expect(info.fallback.landmarks).toEqual(['主区域']);
     expect(info.fallback.nearestText).toBe('附近说明');
     expect(info.fallback.pos).toEqual({ x: 11, y: 9, w: 32, h: 32 });
+    expect(info.fallback.parent).toEqual({
+      tag: 'div',
+      width: 34,
+      height: 292,
+      position: 'fixed',
+      fixed: true,
+      left: 990,
+      top: 200,
+      right: 0,
+      bottom: 276,
+    });
+  });
+
+  it('父级不是 fixed 时明确标记为 static / 否', () => {
+    mount('<div><span class="weak-target"></span></div>');
+    const info = describeElement(document.querySelector('.weak-target'));
+    expect(info.anchorStrength).toBe('weak');
+    expect(info.fallback.parent.position).toBe('static');
+    expect(info.fallback.parent.fixed).toBe(false);
   });
 
   it('未命名地标不会把整页正文当成区域标签', () => {

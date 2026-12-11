@@ -4,11 +4,16 @@ import { describe as describeElement } from '../src/locator.js';
 
 const PAGE_TITLE = 'AI 控件指认器 UX 设计 - DeepSeek';
 
-function pick(html, selector = '[aria-label]', rect = null) {
+function pick(html, selector = '[aria-label]', rect = null, parent = null) {
   document.body.innerHTML = html;
   document.title = PAGE_TITLE;
   const el = document.querySelector(selector);
   if (rect) el.getBoundingClientRect = () => rect;
+  if (parent) {
+    const parentEl = el.parentElement;
+    if (parent.position) parentEl.style.position = parent.position;
+    if (parent.rect) parentEl.getBoundingClientRect = () => parent.rect;
+  }
   return describeElement(el);
 }
 
@@ -62,6 +67,7 @@ describe('给 AI 格式', () => {
       `,
       '.weak-target',
       { left: 100, top: 50, width: 32, height: 32 },
+      { position: 'fixed', rect: { left: 990, top: 200, width: 34, height: 292 } },
     );
 
     const output = buildOutput(info, { note: '右上角第一个图标' });
@@ -72,6 +78,8 @@ describe('给 AI 格式', () => {
     expect(output).toContain('- 所在区域：主区域');
     expect(output).toContain('- 附近文本：附近说明');
     expect(output).toContain('- 位置：视口约 (11%, 9%)，尺寸 32×32px');
+    expect(output).toContain('- 父级容器：div，尺寸 34×292px，position: fixed，是否 fixed：是');
+    expect(output).toContain('- 父级视口：left 990px / top 200px / 距右 0px / 距底 276px');
     expect(output).toContain('- 注意：该控件无稳定语义锚点');
     expect(output).toContain('- 备注：右上角第一个图标');
     expect(output.match(/- 所在区域：/g)).toHaveLength(1);

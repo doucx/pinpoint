@@ -134,6 +134,15 @@ export function createPanel(callbacks = {}) {
         const { x, y, w, h } = info.fallback.pos;
         lines.push(`视口：约 (${x}%, ${y}%)，尺寸 ${w}×${h}px`);
       }
+      if (info.fallback.parent) {
+        const parent = info.fallback.parent;
+        lines.push(
+          `父级：${parent.tag}，${parent.width}×${parent.height}px，position: ${parent.position}，fixed=${parent.fixed ? '是' : '否'}`,
+        );
+        lines.push(
+          `父级视口：left ${parent.left}px / top ${parent.top}px / 距右 ${parent.right}px / 距底 ${parent.bottom}px`,
+        );
+      }
     }
 
     detailEl.textContent = lines.filter(Boolean).join('\n');

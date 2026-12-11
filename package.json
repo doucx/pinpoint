@@ -1,7 +1,7 @@
 {
   "name": "pinpoint",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "按 Ctrl+Shift+Alt+C 选择页面控件，生成一段适合粘贴给 AI 的简短描述。",
   "license": "MIT",

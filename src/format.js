@@ -44,6 +44,16 @@ function buildAi(info, note) {
       lines.push(`- 位置：视口约 (${pos.x}%, ${pos.y}%)，尺寸 ${pos.w}×${pos.h}px`);
     }
 
+    const parent = fallback.parent;
+    if (parent) {
+      lines.push(
+        `- 父级容器：${parent.tag}，尺寸 ${parent.width}×${parent.height}px，position: ${parent.position}，是否 fixed：${parent.fixed ? '是' : '否'}`,
+      );
+      lines.push(
+        `- 父级视口：left ${parent.left}px / top ${parent.top}px / 距右 ${parent.right}px / 距底 ${parent.bottom}px`,
+      );
+    }
+
     lines.push('- 注意：该控件无稳定语义锚点，建议在备注里补充它长什么样 / 在哪个位置');
   } else {
     if (info.ancestorDesc) lines.push(`- 所在区域：${info.ancestorDesc}`);
