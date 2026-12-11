@@ -1,13 +1,14 @@
 /**
  * AI 控件指认器入口。
  *
- * 只在顶层 frame 安装一次；Ctrl+Shift+Alt+C 进入选择模式，
- * 点击锁定控件后由面板生成描述并复制。
+ * 只在顶层 frame 安装一次。Ctrl+Shift+Alt+C 进入选择模式；
+ * 点击控件后按 Tampermonkey 菜单设置，直接复制 JSON 或弹出备注气泡。
  */
 
 import { CFG, STATE_MODES, createState } from './config.js';
-import { describe } from './facts.js';
+import { collectFacts } from './facts.js';
 import { buildOutput } from './format.js';
+import { CLICK_ACTION, clickActionLabel, readClickAction, writeClickAction } from './settings.js';
 import { createOverlay } from './ui/overlay.js';
 import { createPanel } from './ui/panel.js';
 
@@ -23,9 +24,57 @@ import { createPanel } from './ui/panel.js';
 
   const state = createState();
   const overlay = createOverlay();
+
+  const gmGetValue = typeof globalThis.GM_getValue === 'function' ? globalThis.GM_getValue : null;
+  const gmSetValue = typeof globalThis.GM_setValue === 'function' ? globalThis.GM_setValue : null;
+  const gmRegisterMenu =
+    typeof globalThis.GM_registerMenuCommand === 'function'
+      ? globalThis.GM_registerMenuCommand
+      : null;
+  const gmUnregisterMenu =
+    typeof globalThis.GM_unregisterMenuCommand === 'function'
+      ? globalThis.GM_unregisterMenuCommand
+      : null;
+
+  let clickAction = readClickAction(gmGetValue);
+  let menuCommandId = null;
   let panel = null;
   let previousCursor = null;
   let hoverRaf = null;
+
+  function refreshMenu() {
+    if (!gmRegisterMenu) return;
+
+    if (gmUnregisterMenu && menuCommandId != null) {
+      try {
+        gmUnregisterMenu(menuCommandId);
+      } catch {
+        // 菜单刷新失败时继续尝试注册。
+      }
+      menuCommandId = null;
+    }
+
+    if (!gmUnregisterMenu && menuCommandId != null) return;
+
+    const nextAction = clickAction === CLICK_ACTION.COPY ? CLICK_ACTION.BUBBLE : CLICK_ACTION.COPY;
+    const label = gmUnregisterMenu
+      ? `点击后：${clickActionLabel(clickAction)}（切换为${clickActionLabel(nextAction)}）`
+      : '切换点击行为（直接复制 / 备注浮层）';
+
+    try {
+      menuCommandId = gmRegisterMenu(label, toggleClickAction);
+    } catch {
+      // 某些管理器不允许注册菜单命令。
+    }
+  }
+
+  function toggleClickAction() {
+    clickAction = clickAction === CLICK_ACTION.COPY ? CLICK_ACTION.BUBBLE : CLICK_ACTION.COPY;
+    writeClickAction(gmSetValue, clickAction);
+    refreshMenu();
+    exit();
+    overlay.showToast(`点击后：${clickActionLabel(clickAction)}`);
+  }
 
   function setPickingCursor() {
     if (previousCursor !== null) return;
@@ -44,35 +93,73 @@ import { createPanel } from './ui/panel.js';
 
   function enterPicking() {
     state.mode = STATE_MODES.PICKING;
-    state.target = null;
     state.info = null;
+    state.note = '';
     state.hovered = null;
-    panel?.close();
+    panel.close();
     overlay.clearHighlight();
     setPickingCursor();
-    overlay.showToast('AI 控件指认模式：点击选择，Esc 退出');
+
+    const hint = clickAction === CLICK_ACTION.COPY ? '点击控件直接复制' : '点击控件填写备注';
+    overlay.showToast(`选择控件：${hint}；Esc 退出`);
   }
 
   function exit() {
     state.mode = STATE_MODES.IDLE;
-    state.target = null;
     state.info = null;
+    state.note = '';
     state.hovered = null;
     overlay.clearHighlight();
-    panel?.close();
+    panel.close();
     restoreCursor();
   }
 
-  function lockOn(element) {
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // 非安全上下文或权限被拒时，退回 execCommand。
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.cssText = 'position:fixed;left:-9999px;top:0;';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+      } catch {
+        // 两条复制通道都失败时保持静默。
+      }
+      textarea.remove();
+    }
+  }
+
+  async function copyCurrent() {
+    if (!state.info) return;
+
+    const text = buildOutput(state.info, { note: state.note });
+    if (!text) return;
+
+    await copyText(text);
+    overlay.showToast('已复制控件 JSON');
+    exit();
+  }
+
+  function handlePick(element, point) {
     if (!element) return;
+
     state.mode = STATE_MODES.LOCKED;
-    state.target = element;
-    state.info = describe(element);
+    state.info = collectFacts(element);
+    state.note = '';
     state.hovered = null;
     overlay.clearHighlight();
     restoreCursor();
-    panel.render(state.info, state);
-    panel.open();
+
+    if (clickAction === CLICK_ACTION.COPY) {
+      copyCurrent();
+      return;
+    }
+
+    panel.openAt(point.x, point.y, '');
   }
 
   function isOwnNode(element) {
@@ -132,7 +219,9 @@ import { createPanel } from './ui/panel.js';
 
     if (state.mode === STATE_MODES.PICKING) {
       const element = deepElementAt(event.clientX, event.clientY);
-      if (element) lockOn(element);
+      if (element) {
+        handlePick(element, { x: event.clientX, y: event.clientY });
+      }
     }
   }
 
@@ -140,38 +229,6 @@ import { createPanel } from './ui/panel.js';
     if (state.mode === STATE_MODES.PICKING && state.hovered) {
       overlay.updateHighlight(state.hovered);
     }
-  }
-
-  async function copyText(text) {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // 非安全上下文或权限被拒时，退回 execCommand。
-      const textarea = document.createElement('textarea');
-      textarea.value = text;
-      textarea.style.cssText = 'position:fixed;left:-9999px;top:0;';
-      document.body.appendChild(textarea);
-      textarea.select();
-      try {
-        document.execCommand('copy');
-      } catch {
-        // 两条复制通道都失败时保持静默，不阻塞面板关闭。
-      }
-      textarea.remove();
-    }
-  }
-
-  async function doCopy() {
-    const text = buildOutput(state.info, {
-      format: state.format,
-      note: state.note,
-      url: `${location.origin}${location.pathname}`,
-    });
-    if (!text) return;
-
-    await copyText(text);
-    overlay.showToast('已复制控件描述，可粘贴给 AI');
-    exit();
   }
 
   function onKeyDown(event) {
@@ -185,43 +242,32 @@ import { createPanel } from './ui/panel.js';
     }
 
     if (event.key === 'Escape') {
-      if (state.mode === STATE_MODES.LOCKED) {
-        if (panel.isNoteFocused()) {
-          event.preventDefault();
-          panel.blurNote();
-          return;
-        }
-        enterPicking();
-      } else if (state.mode === STATE_MODES.PICKING) {
+      if (state.mode !== STATE_MODES.IDLE) {
+        event.preventDefault();
         exit();
       }
       return;
     }
 
-    if (state.mode !== STATE_MODES.LOCKED) return;
-
-    const inNote = panel.isNoteFocused();
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    if (
+      state.mode === STATE_MODES.LOCKED &&
+      event.key === 'Enter' &&
+      (event.ctrlKey || event.metaKey)
+    ) {
       event.preventDefault();
-      doCopy();
-    } else if (event.key === 'Enter' && !inNote) {
-      event.preventDefault();
-      doCopy();
+      copyCurrent();
     }
   }
 
   panel = createPanel({
+    onCopy: copyCurrent,
     onClose: exit,
-    onRepick: enterPicking,
-    onCopy: doCopy,
-    onPick: lockOn,
     onNoteChange: (value) => {
       state.note = value;
     },
-    onFormatChange: (value) => {
-      state.format = value;
-    },
   });
+
+  refreshMenu();
 
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('mousemove', onMouseMove, true);

@@ -1,18 +1,15 @@
 /**
  * 统一事实包。
  *
- * 所有元素都生成同一套 schema；不按 anchorStrength 裁剪字段。
+ * 所有元素都生成同一套 schema，不按控件类型或锚点强度裁剪字段。
  * 事实只描述“测到了什么”，控件类型、稳定性等判断留给下游模型。
  */
 
 import { accessibleNameInfo, implicitRole, visibleText } from './accessibility.js';
-import { ANCHOR_STRENGTH } from './config.js';
 import {
   ANCHOR_ATTRIBUTES,
   MAX_LOCATOR_CANDIDATES,
   buildLocator,
-  countMatches,
-  describeContainer,
   explicitLabel,
   findSemanticAncestor,
   landmarkChain,
@@ -21,9 +18,8 @@ import {
   nearestReadableText,
   parentContext,
   parentElementOrHost,
-  shortSelector,
 } from './locator.js';
-import { isStableSelector, normalizeSpace, truncate } from './utils.js';
+import { normalizeSpace, truncate } from './utils.js';
 
 export const FACTS_SCHEMA = 'pinpoint.facts.v1';
 
@@ -504,57 +500,5 @@ export function collectFacts(el) {
       identifiersCapped: identifiers.capped,
       locatorCandidatesCapped: candidates.length >= MAX_LOCATOR_CANDIDATES,
     },
-  };
-}
-
-/**
- * 面板与输出需要的摘要字段；事实包本体在 facts 中。
- */
-export function describe(el) {
-  const facts = collectFacts(el);
-  const doc = el.ownerDocument;
-  const tag = facts.target.tag;
-  const role = facts.target.role.value;
-  const name = facts.target.name.value;
-  const text = facts.target.text;
-  const pageTitle = facts.capture.title || (doc.location ? doc.location.hostname : '');
-
-  const ancestor = findSemanticAncestor(el);
-  const selfSel = shortSelector(el);
-  const locator = facts.locator;
-  const matchCount = countMatches(selfSel, doc);
-
-  const ancestorSelector = ancestor ? shortSelector(ancestor) : '';
-  const selfStable = isStableSelector(selfSel);
-  const ancestorStable = Boolean(ancestor) && isStableSelector(ancestorSelector);
-  const hasName = Boolean(name || role);
-
-  let anchorStrength = ANCHOR_STRENGTH.WEAK;
-  if (selfStable) anchorStrength = ANCHOR_STRENGTH.STRONG;
-  else if (ancestorStable || hasName) anchorStrength = ANCHOR_STRENGTH.MEDIUM;
-
-  const path = [];
-  let current = el;
-  while (current && current.nodeType === 1 && current.tagName !== 'HTML') {
-    path.unshift(current);
-    if (current.tagName === 'BODY') break;
-    current = current.parentElement;
-  }
-
-  return {
-    el,
-    tag,
-    role,
-    name,
-    text,
-    pageTitle,
-    ancestor,
-    ancestorDesc: ancestor ? describeContainer(ancestor) : '',
-    selfSel,
-    locator,
-    matchCount,
-    anchorStrength,
-    facts,
-    path,
   };
 }

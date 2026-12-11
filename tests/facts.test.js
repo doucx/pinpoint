@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { describe as describeElement } from '../src/facts.js';
+import { collectFacts } from '../src/facts.js';
 
 function mount(html) {
   document.body.innerHTML = html;
@@ -20,10 +20,7 @@ describe('统一事实包', () => {
       </aside>
     `);
 
-    const info = describeElement(document.querySelector('button'));
-    const facts = info.facts;
-
-    expect(info.anchorStrength).toBe('strong');
+    const facts = collectFacts(document.querySelector('button'));
     expect(facts.schema).toBe('pinpoint.facts.v1');
     expect(facts.capture.title).toBe('测试页');
     expect(facts.capture.url).toMatch(/^https?:\/\//);
@@ -88,10 +85,7 @@ describe('统一事实包', () => {
       height: 292,
     });
 
-    const info = describeElement(target);
-    const facts = info.facts;
-
-    expect(info.anchorStrength).toBe('weak');
+    const facts = collectFacts(target);
     expect(facts.target.name).toEqual({ value: '', source: 'none', approximate: false });
     expect(facts.target.role).toEqual({ value: '', source: 'none' });
     expect(facts.target.rect).toEqual({
@@ -118,13 +112,13 @@ describe('统一事实包', () => {
 
   it('强弱锚点共享完全相同的顶层 schema', () => {
     mount('<button aria-label="发送">发送</button>');
-    const strong = describeElement(document.querySelector('button'));
+    const strong = collectFacts(document.querySelector('button'));
 
     mount('<div><span class="weak-target"></span></div>');
-    const weak = describeElement(document.querySelector('.weak-target'));
+    const weak = collectFacts(document.querySelector('.weak-target'));
 
-    expect(Object.keys(strong.facts).sort()).toEqual(Object.keys(weak.facts).sort());
-    expect(Object.keys(strong.facts.target).sort()).toEqual(Object.keys(weak.facts.target).sort());
+    expect(Object.keys(strong).sort()).toEqual(Object.keys(weak).sort());
+    expect(Object.keys(strong.target).sort()).toEqual(Object.keys(weak.target).sort());
   });
 });
 
@@ -135,7 +129,7 @@ describe('事实边界与截断', () => {
         <span class="target"></span>
       </div></div></div></div></div></div></div></div>
     `);
-    const facts = describeElement(document.querySelector('.target')).facts;
+    const facts = collectFacts(document.querySelector('.target'));
 
     expect(facts.ancestors).toHaveLength(6);
     expect(facts.limits.ancestorsTruncated).toBe(true);
@@ -143,7 +137,7 @@ describe('事实边界与截断', () => {
 
   it('子节点超过上限、文本过长时显式标记 truncated', () => {
     mount(`<div class="target">${'字'.repeat(200)}${'<span>x</span>'.repeat(12)}</div>`);
-    const facts = describeElement(document.querySelector('.target')).facts;
+    const facts = collectFacts(document.querySelector('.target'));
 
     expect(facts.target.children).toHaveLength(10);
     expect(facts.target.childCount).toBe(12);
@@ -160,7 +154,7 @@ describe('事实边界与截断', () => {
     document.elementsFromPoint = () => [target, parent];
 
     try {
-      const facts = describeElement(target).facts;
+      const facts = collectFacts(target);
       expect(facts.target.hitTest.available).toBe(true);
       expect(facts.target.hitTest.targetIsTopmost).toBe(true);
       expect(facts.target.hitTest.stack).toHaveLength(2);
